@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Abortion Simulator — a healthcare simulator</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  body.surgery #c { cursor: none; }
+
+  .hidden { display: none !important; }
+
+  /* ---------- fade / vignette ---------- */
+  #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none;
+          transition: opacity .45s ease; z-index: 60; }
+  #fade.on { opacity: 1; }
+  #vignette { position: fixed; inset: 0; pointer-events: none; z-index: 20; opacity: 0;
+              transition: opacity 1.2s ease;
+              background: radial-gradient(ellipse at center, transparent 52%, rgba(110,0,0,.62) 100%); }
+
+  /* ---------- overlays ---------- */
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+             z-index: 40; pointer-events: none; }
+  .card { pointer-events: auto; text-align: center; border-radius: 18px; padding: 36px 48px; }
+
+  /* intro — wholesome clinic */
+  .intro-card { background: rgba(255,255,255,.96); font-family: Georgia, "Times New Roman", serif;
+                box-shadow: 0 18px 60px rgba(20,60,80,.35); max-width: 560px; }
+  .intro-card .logo { font-size: 44px; color: #e2574c; line-height: 1; }
+  .intro-card h1 { margin: 10px 0 2px; font-size: 30px; color: #17677a; letter-spacing: .02em; }
+  .intro-card .sub { margin: 0 0 14px; font-size: 12px; letter-spacing: .42em; color: #3aa6a0;
+                     font-family: "Segoe UI", system-ui, sans-serif; }
+  .intro-card .body { margin: 0 0 22px; font-size: 15px; line-height: 1.55; color: #44555e; }
+  .intro-card button { background: #2a9d8f; color: #fff; border: 0; border-radius: 999px;
+                       padding: 13px 30px; font-size: 14px; letter-spacing: .14em; cursor: pointer;
+                       font-family: "Segoe UI", system-ui, sans-serif; }
+  .intro-card button:hover { background: #21867b; }
+  .fine { font-size: 11px; letter-spacing: .18em; color: #8aa0a8; margin: 16px 0 0; }
+
+  /* surgery HUD */
+  #hud { position: fixed; inset: 0; z-index: 30; pointer-events: none; color: #fff;
+         font-size: 13px; letter-spacing: .12em; }
+  #hud-left { position: absolute; top: 14px; left: 18px; text-shadow: 0 1px 6px #000; }
+  #hud-hint { position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+              text-shadow: 0 1px 6px #000; transition: opacity 1s; }
+  #hud-hint.gone { opacity: 0; }
+  #btn-mute { position: absolute; top: 10px; right: 14px; pointer-events: auto; background: rgba(0,0,0,.45);
+              color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 8px;
+              font-size: 15px; padding: 5px 10px; cursor: pointer; }
+  #cutui { position: absolute; left: 50%; bottom: 13%; transform: translate(-50%, 16px); text-align: center; }
+  #cut-label { font-size: 11px; letter-spacing: .2em; text-shadow: 0 1px 4px #000; margin-bottom: 5px; }
+  #cut-bar { width: 120px; height: 8px; margin: 0 auto; border-radius: 4px; overflow: hidden;
+             background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.3); }
+  #cut-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #ff5b4d, #c1121f); }
+
+  /* payout receipt */
+  .receipt { background: #fdfdf6; width: 360px; font-family: "Courier New", monospace;
+             box-shadow: 0 18px 60px rgba(0,0,0,.6); border-radius: 6px; }
+  .receipt h2 { font-size: 17px; letter-spacing: .14em; margin: 4px 0 14px; color: #222; }
+  .receipt .line { display: flex; justify-content: space-between; font-size: 14px; color: #333;
+                   padding: 4px 0; }
+  .receipt .total { border-top: 2px dashed #999; margin-top: 8px; padding-top: 10px; font-weight: bold; }
+  .receipt .fine { font-family: "Courier New", monospace; letter-spacing: .04em; color: #777; }
+  .btnrow { display: flex; gap: 10px; justify-content: center; margin-top: 18px; }
+  .btnrow button { border: 0; border-radius: 6px; padding: 10px 16px; font-size: 12px;
+                   letter-spacing: .1em; cursor: pointer; font-family: "Courier New", monospace; }
+  #btn-next { background: #2a9d8f; color: #fff; }
+  #btn-out { background: #7a1010; color: #fff; }
+
+  /* epilogue captions */
+  #epi-cap { position: fixed; left: 0; right: 0; bottom: 4.5%; z-index: 40; text-align: center;
+            color: #ece6da; font-size: 34px; letter-spacing: .22em; pointer-events: none;
+            font-family: Georgia, "Times New Roman", serif;
+             text-shadow: 0 2px 22px #000, 0 0 6px #000; opacity: 0; transition: opacity .9s ease; }
+  #epi-cap.show { opacity: 1; }
+
+  /* end card */
+  .end-card { background: rgba(12,4,4,.9); border: 1px solid #5a1414; color: #efe4e4;
+              box-shadow: 0 18px 80px rgba(120,0,0,.35); max-width: 640px; }
+  .end-card h1 { font-size: 34px; letter-spacing: .12em; color: #e04b3a; margin: 0 0 12px; }
+  .end-card p { font-size: 15px; line-height: 1.7; letter-spacing: .08em; color: #cbb9b9; }
+  .end-card button { margin-top: 18px; background: #7a1010; color: #fff; border: 0; border-radius: 999px;
+                     padding: 12px 28px; font-size: 13px; letter-spacing: .16em; cursor: pointer; }
+  .end-card button:hover { background: #961616; }
+
+  #nocdn { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 99;
+           background: #7a1010; color: #fff; padding: 10px 18px; border-radius: 8px; font-size: 13px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="vignette"></div>
+<div id="fade"></div>
+
+<div id="ui-intro" class="overlay">
+  <div class="card intro-card">
+    <div class="logo">♥</div>
+    <div class="sub">A HEALTHCARE SIMULATOR</div>
+    <h1>People's Health Collective</h1>
+    <p class="body">Compassionate, whole-person care — seven days a week.<br>
+       Wellness, family planning and care for every patient.</p>
+    <button id="btn-begin">BEGIN YOUR SHIFT</button>
+    <p class="fine">CARE &nbsp;·&nbsp; WELLNESS &nbsp;·&nbsp; FAMILY PLANNING</p>
+  </div>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="hud-left">PATIENT <span id="pat-num">1</span> &nbsp;·&nbsp; $ EARNED: <span id="tally">$0</span></div>
+  <div id="hud-hint">HOVER A LIMB — HOLD THE MOUSE BUTTON TO CUT</div>
+  <button id="btn-mute">🔊</button>
+  <div id="cutui" class="hidden"><div id="cut-label"></div><div id="cut-bar"><div id="cut-fill"></div></div></div>
+</div>
+
+<div id="payout" class="overlay hidden">
+  <div class="card receipt">
+    <h2>PROCEDURE COMPLETE</h2>
+    <div class="line"><span>FEE</span><span id="payout-fee">$0.00</span></div>
+    <div class="line"><span>PATIENT</span><span>DISCHARGED</span></div>
+    <div class="line total"><span>SHIFT TOTAL</span><span id="payout-total">$0</span></div>
+    <p class="fine">average cost of a first-trimester abortion in the U.S.</p>
+    <div class="btnrow">
+      <button id="btn-next">NEXT PATIENT</button>
+      <button id="btn-out">CLOCK OUT</button>
+    </div>
+  </div>
+</div>
+
+<div id="epi-cap"></div>
+
+<div id="end" class="overlay hidden">
+  <div class="card end-card">
+    <h1>THEY CALL IT HEALTHCARE.</h1>
+    <p id="end-stats"></p>
+    <button id="btn-again">PLAY AGAIN</button>
+  </div>
+</div>
+
+<div id="nocdn" class="hidden">Could not load three.js from the CDN — check your internet connection and reload.</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
